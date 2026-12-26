@@ -92,12 +92,13 @@
   <div class="card" id="loginCard">
     <div class="lesson-title" data-i18n="login.title">Willkommen. Euler wartet.</div>
     <p class="muted" data-i18n="login.text">Ein Account hier auf diesem Server. Deine Punkte bleiben bei dir – Freunde kannst du später hinzufügen.</p>
-    <div class="row" style="align-items:center">
+    <div class="row" id="localAuthRow" style="align-items:center">
       <input id="username" type="text" placeholder="Benutzername" autocomplete="username" data-i18n-placeholder="login.username">
       <input id="password" type="password" placeholder="Passwort" autocomplete="current-password" data-i18n-placeholder="login.password">
       <button onclick="doAuth(false)" data-i18n="login.submit">Einloggen</button>
       <button class="ghost" onclick="doAuth(true)" data-i18n="login.register">Registrieren</button>
     </div>
+    <p class="muted hidden" id="localAuthOff" style="margin-top:8px;font-size:13px" data-i18n="login.sso_only">Lokaler Login ist deaktiviert – bitte mit Single Sign-on anmelden.</p>
     <div class="row hidden" id="oidcRow" style="align-items:center;margin-top:8px">
       <button class="ghost" id="oidcBtn" type="button" onclick="oidcLogin()" data-i18n="login.oidc">Mit Single Sign-on anmelden</button>
     </div>
@@ -210,7 +211,7 @@
         <div class="row" style="align-items:center">
           <input id="pwCurrent" type="password" placeholder="Aktuelles Passwort" autocomplete="current-password">
           <input id="pwNew" type="password" placeholder="Neues Passwort" autocomplete="new-password">
-          <button class="small" onclick="changePassword()">Passwort ändern</button>
+          <button class="small" id="pwChangeBtn" onclick="changePassword()">Passwort ändern</button>
           <button class="ghost small" onclick="logout()">Abmelden</button>
         </div>
         <div id="pwMsg" class="muted" style="margin-top:8px;font-size:13px"></div>
@@ -415,12 +416,25 @@ function logout() {
 
 // ---------------------------------------------------------------- OIDC / single sign-on
 let OIDC = { enabled: false, label: "" };
+let LOCAL_LOGIN = true;
+
+function applyLoginMode() {
+  const row = $("localAuthRow"), off = $("localAuthOff");
+  if (row) row.classList.toggle("hidden", !LOCAL_LOGIN);
+  if (off) off.classList.toggle("hidden", LOCAL_LOGIN);
+  for (const id of ["pwCurrent", "pwNew", "pwChangeBtn"]) {
+    const el = $(id);
+    if (el) el.classList.toggle("hidden", !LOCAL_LOGIN);
+  }
+}
 
 async function loadOidcProvider() {
   try {
     const data = await fetch(API + "/auth/providers").then((r) => r.json());
     OIDC = (data && data.oidc) || OIDC;
+    LOCAL_LOGIN = !(data && data.local_login && data.local_login.enabled === false);
   } catch (e) { /* provider metadata is optional */ }
+  applyLoginMode();
   const btn = $("oidcBtn");
   if (!btn) return;
   if (OIDC.enabled) {

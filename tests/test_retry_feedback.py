@@ -147,10 +147,10 @@ class RetryStaticTests(unittest.TestCase):
 
     def test_version_and_service_worker(self):
         self.assertIn("eulerquest-shell-v16", _read("app", "static", "sw.js"))
-        self.assertIn('SERVER_VERSION = "0.22.0"', _read("app", "server.py"))
-        self.assertIn('__version__ = "0.22.0"', _read("app", "__init__.py"))
-        self.assertIn("eulerquest:0.22.0", _read("docker-compose.yml"))
-        self.assertIn('version: "0.22.0"', _read("ha-addon", "eulerquest", "config.yaml"))
+        self.assertIn('SERVER_VERSION = "0.23.0"', _read("app", "server.py"))
+        self.assertIn('__version__ = "0.23.0"', _read("app", "__init__.py"))
+        self.assertIn("eulerquest:0.23.0", _read("docker-compose.yml"))
+        self.assertIn('version: "0.23.0"', _read("ha-addon", "eulerquest", "config.yaml"))
 
     def test_inline_js_and_service_worker_parse(self):
         if not shutil.which("node"):

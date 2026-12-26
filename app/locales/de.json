@@ -51,6 +51,8 @@
   "login.password__simple": "Passwort",
   "login.register": "Registrieren",
   "login.register__simple": "Registrieren",
+  "login.sso_only": "Lokaler Login ist deaktiviert – bitte mit Single Sign-on anmelden.",
+  "login.sso_only__simple": "Anmelden mit Passwort ist aus. Bitte Single Sign-on nutzen.",
   "login.submit": "Einloggen",
   "login.submit__simple": "Einloggen",
   "login.text": "Ein Account hier auf diesem Server. Deine Punkte bleiben bei dir – Freunde kannst du später hinzufügen.",

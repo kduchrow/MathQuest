@@ -162,6 +162,7 @@ EulerQuest can delegate login to an OpenID Provider such as Zitadel or Keycloak.
 | `EULERQUEST_OIDC_REDIRECT_URI` | optional fixed callback URL (default derived from the request Host) |
 | `EULERQUEST_OIDC_AUTO_PROVISION` | `0` = only already linked accounts may sign in |
 | `EULERQUEST_OIDC_ADMIN_ROLE` | optional: provider role key(s) that grant admin, e.g. `eulerquest_admin` |
+| `EULERQUEST_LOCAL_LOGIN` | default `1`; `0` = SSO-only (password login/registration off while OIDC is configured, `EULERQUEST_ADMIN_USERS` keep break-glass access) |
 
 Register the callback URI `http://<host>:8488/auth/oidc/callback` at the provider; plain-HTTP
 redirect URIs need `devMode=true` on the provider app (or put the instance behind HTTPS). The

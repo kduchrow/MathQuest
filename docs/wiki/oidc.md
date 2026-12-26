@@ -78,6 +78,7 @@ new, separate account). Errors end on `/#oidc_error=failed` (provider/subject) o
 | `EULERQUEST_OIDC_REDIRECT_URI` | derived | Fixed callback URL. Default: `<scheme>://<Host>/auth/oidc/callback`, scheme from `X-Forwarded-Proto` (`https` only when the proxy sets it), otherwise `http` |
 | `EULERQUEST_OIDC_AUTO_PROVISION` | `1` | `0` = only already linked accounts may sign in |
 | `EULERQUEST_OIDC_ADMIN_ROLE` | – | comma separated provider role keys that grant admin (e.g. `eulerquest_admin`); adds the role scope to the request |
+| `EULERQUEST_LOCAL_LOGIN` | `1` | `0` = SSO-only: password login, public registration and password change are refused while OIDC is configured (see below) |
 
 `MATHQUEST_OIDC_*` works as the legacy spelling of every variable (env aliasing).
 
@@ -114,6 +115,24 @@ EULERQUEST_OIDC_LABEL=Mit Zitadel anmelden
 
 Restart the container (`docker compose up -d`) — discovery and JWKS are cached in the `meta`
 table (24 h) and refreshed on demand.
+
+## SSO-only: disable local login
+
+`EULERQUEST_LOCAL_LOGIN=0` turns the instance into an SSO-only server. Safety rules:
+
+- **Only takes effect while OIDC is configured** (`ISSUER` + `CLIENT_ID`). Without a provider the
+  flag is ignored — nobody could sign in otherwise.
+- Refused with `403`: `POST /api/v1/login` (except break-glass, below), `POST /api/v1/register`
+  and `POST /api/v1/account/password`.
+- **Break-glass:** usernames listed in `EULERQUEST_ADMIN_USERS` may still sign in with their
+  password (and change it) — so an outage of the provider cannot lock the operator out.
+- The login screen hides the username/password row and shows a hint instead
+  (`GET /api/v1/auth/providers` reports `local_login: {enabled: false}`); the password fields in
+  Konto are hidden as well. The SSO button stays.
+- Unaffected: MCP API keys, existing session tokens, federation/relay, admin API.
+- Accounts without a linked provider identity can no longer sign in → map them first
+  (self-service link, admin **Zuordnen** or **Link-URL erzeugen**).
+- Switch back with `EULERQUEST_LOCAL_LOGIN=1` (or unset) and a container restart.
 
 ## Admins via provider roles
 

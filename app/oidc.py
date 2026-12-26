@@ -30,6 +30,10 @@ Configuration (OIDC stays off unless ISSUER and CLIENT_ID are set):
                                       EulerQuest admin (e.g. "eulerquest_admin"); the
                                       role scope is requested and the claim is stored
                                       on the identity at every login
+    EULERQUEST_LOCAL_LOGIN            "0" = SSO-only: local username/password login and
+                                      public registration are refused while OIDC is
+                                      configured (usernames in EULERQUEST_ADMIN_USERS
+                                      keep password access as break-glass)
 
 Security rules:
 
@@ -165,6 +169,35 @@ def providers():
     if not cfg:
         return {"enabled": False, "label": ""}
     return {"enabled": True, "label": cfg["label"]}
+
+
+def local_login_setting():
+    """The raw operator switch: True unless EULERQUEST_LOCAL_LOGIN is off."""
+    raw = (os.environ.get("EULERQUEST_LOCAL_LOGIN") or "1").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def sso_only():
+    """SSO-only mode: local login is switched off AND a provider is configured.
+
+    Without OIDC the flag is ignored — nobody could sign in otherwise.
+    """
+    return (not local_login_setting()) and enabled()
+
+
+def local_login_allowed(username=None):
+    """Whether password login / registration / password change is permitted.
+
+    In SSO-only mode only usernames from EULERQUEST_ADMIN_USERS may still use a
+    local password (break-glass if the provider is down).
+    """
+    if not sso_only():
+        return True
+    if username is not None:
+        name = str(username).strip().lower()
+        if name and name in auth.reserved_admin_names():
+            return True
+    return False
 
 
 def redirect_uri_for(proto_header, host_header):
