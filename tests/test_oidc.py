@@ -175,7 +175,7 @@ class OidcTests(unittest.TestCase):
         self._env = {k: os.environ.get(k) for k in (
             "EULERQUEST_OIDC_ISSUER", "EULERQUEST_OIDC_CLIENT_ID", "EULERQUEST_OIDC_CLIENT_SECRET",
             "EULERQUEST_OIDC_LABEL", "EULERQUEST_OIDC_AUTO_PROVISION", "EULERQUEST_OIDC_REDIRECT_URI",
-            "EULERQUEST_OIDC_ADMIN_ROLE", "EULERQUEST_OIDC_SCOPES",
+            "EULERQUEST_OIDC_ADMIN_ROLE", "EULERQUEST_OIDC_SCOPES", "EULERQUEST_LOCAL_LOGIN",
             "MATHQUEST_ADMIN_USERS",
         )}
         os.environ["EULERQUEST_OIDC_ISSUER"] = self.issuer
@@ -186,6 +186,7 @@ class OidcTests(unittest.TestCase):
         os.environ["EULERQUEST_OIDC_AUTO_PROVISION"] = "1"
         os.environ.pop("EULERQUEST_OIDC_ADMIN_ROLE", None)
         os.environ.pop("EULERQUEST_OIDC_SCOPES", None)
+        os.environ.pop("EULERQUEST_LOCAL_LOGIN", None)
         os.environ.pop("MATHQUEST_ADMIN_USERS", None)
         db.execute("DELETE FROM meta WHERE key LIKE 'oidc_%'")
         server._RL._hits.clear()  # many logins from 127.0.0.1 in one run
@@ -922,13 +923,91 @@ class OidcTests(unittest.TestCase):
                        '"/admin/oidc/unlink"', '"/admin/oidc/link-url"', "oidcAdminLink()", "oidcLinkUrl()"):
             self.assertIn(marker, html, marker)
 
+    # ---------------------------------------------------------------- SSO-only (EULERQUEST_LOCAL_LOGIN=0)
+
+    def test_local_login_default_on_and_flag_ignored_without_oidc(self):
+        self._register_local("loc-default")
+        status, data = self._json_request("GET", "/api/v1/auth/providers")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["local_login"], {"enabled": True})
+        # flag set while OIDC is unconfigured must NOT lock anyone out
+        os.environ["EULERQUEST_LOCAL_LOGIN"] = "0"
+        for key in ("EULERQUEST_OIDC_ISSUER", "EULERQUEST_OIDC_CLIENT_ID"):
+            os.environ.pop(key, None)
+        self.assertFalse(oidc.sso_only())
+        self.assertTrue(oidc.local_login_allowed("loc-default"))
+        self.assertTrue(oidc.local_login_allowed())
+        status, data = self._json_request("POST", "/api/v1/login", {"username": "loc-default", "password": "localpw123"})
+        self.assertEqual(status, 200, data)
+        status, data = self._json_request("GET", "/api/v1/auth/providers")
+        self.assertEqual(data["local_login"], {"enabled": True})
+
+    def test_sso_only_blocks_local_login_and_register_keeps_break_glass(self):
+        self._register_local("loc-normal")
+        self._register_local("loc-boss")
+        os.environ["MATHQUEST_ADMIN_USERS"] = "loc-boss"
+        os.environ["EULERQUEST_LOCAL_LOGIN"] = "0"
+        self.assertTrue(oidc.sso_only())
+        status, data = self._json_request("GET", "/api/v1/auth/providers")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["local_login"], {"enabled": False})
+        self.assertTrue(data["oidc"]["enabled"])
+        # normal accounts: password login and public registration are refused
+        status, data = self._json_request("POST", "/api/v1/login", {"username": "loc-normal", "password": "localpw123"})
+        self.assertEqual(status, 403)
+        self.assertIn("Single Sign-on", data["error"])
+        status, data = self._json_request("POST", "/api/v1/register", {"username": "loc-new", "password": "localpw123"})
+        self.assertEqual(status, 403)
+        self.assertIsNone(db.one("SELECT id FROM users WHERE username=?", ("loc-new",)))
+        # break-glass: usernames from EULERQUEST_ADMIN_USERS still get in with a password
+        status, data = self._json_request("POST", "/api/v1/login", {"username": "loc-boss", "password": "localpw123"})
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data.get("token"))
+        status, data = self._json_request("POST", "/api/v1/login", {"username": "loc-boss", "password": "wrong-pw"})
+        self.assertEqual(status, 400)  # wrong password still fails the normal way
+        self.assertFalse(oidc.local_login_allowed("loc-normal"))
+        self.assertTrue(oidc.local_login_allowed("LOC-BOSS"))
+        self.assertTrue(oidc.local_login_allowed(" Loc-Boss "))
+        self.assertFalse(oidc.local_login_allowed(None))
+
+    def test_sso_only_blocks_password_change_for_users_not_admins(self):
+        token, uid = self._register_local("loc-pw")
+        self._register_local("loc-adm")
+        os.environ["MATHQUEST_ADMIN_USERS"] = "loc-adm"
+        os.environ["EULERQUEST_LOCAL_LOGIN"] = "0"
+        status, data = self._json_request(
+            "POST", "/api/v1/account/password",
+            {"current_password": "localpw123", "new_password": "newpw456"}, token=token)
+        self.assertEqual(status, 403)
+        self.assertIn("Single Sign-on", data["error"]) if "Single Sign-on" in data["error"] else self.assertIn("deaktiviert", data["error"])
+        # break-glass admin may still change the password
+        status, data = self._json_request("POST", "/api/v1/login", {"username": "loc-adm", "password": "localpw123"})
+        self.assertEqual(status, 200, data)
+        boss_token = data["token"]
+        status, data = self._json_request(
+            "POST", "/api/v1/account/password",
+            {"current_password": "localpw123", "new_password": "newpw456"}, token=boss_token)
+        self.assertEqual(status, 200, data)
+
+    def test_sso_only_provider_login_still_works(self):
+        os.environ["EULERQUEST_LOCAL_LOGIN"] = "0"
+        token, user, _ = self._login(sub="sub-sso-only", username="ssoonly")
+        self.assertEqual(user["username"], "ssoonly")
+        status, me = self._json_request("GET", "/api/v1/me", token=token)
+        self.assertEqual(status, 200)
+        self.assertEqual(me["user"]["username"], "ssoonly")
+        # and the local password path is closed for that account
+        status, data = self._json_request("POST", "/api/v1/login", {"username": "ssoonly", "password": "whatever"})
+        self.assertEqual(status, 403)
+
     def test_frontend_markers(self):
         with open(os.path.join(ROOT, "app", "static", "index.html"), encoding="utf-8") as fh:
             html = fh.read()
         for marker in ('id="oidcRow"', 'id="oidcBtn"', 'data-i18n="login.oidc"', "oidcLogin()",
                        "consumeOidcFragment", '"/auth/providers"', "history.replaceState",
                        'id="oidcAccountCard"', "oidcLinkStart()", "oidcUnlink()", '"/account/oidc"',
-                       "loadOidcAccount"):
+                       "loadOidcAccount", 'id="localAuthRow"', 'id="localAuthOff"', 'data-i18n="login.sso_only"',
+                       "applyLoginMode", "LOCAL_LOGIN", 'id="pwChangeBtn"'):
             self.assertIn(marker, html, marker)
 
 

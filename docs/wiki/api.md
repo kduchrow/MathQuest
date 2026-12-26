@@ -11,7 +11,7 @@ MCP API key `mqk_…`).
 |---|---|---|
 | POST | `/api/v1/register` | `{username, password}` → `{token}` |
 | POST | `/api/v1/login` | `{username, password}` → `{token}` |
-| GET | `/api/v1/auth/providers` | enabled login providers: `{"oidc": {enabled, label}}` |
+| GET | `/api/v1/auth/providers` | enabled login providers: `{"oidc": {enabled, label}, "local_login": {enabled}}` (see [OIDC](oidc.md)) |
 | GET | `/auth/oidc/login` | 302 to the configured OpenID Provider (see [OIDC](oidc.md)); `?link=<token>` links an existing account |
 | POST | `/api/v1/oidc/exchange` | `{code}` → `{token}` (one-time code from the OIDC callback, 60 s) |
 | GET | `/api/v1/account/oidc` | logged in: `{oidc: {enabled, linked, label}}` (admins from provider roles: see [OIDC](oidc.md)) |

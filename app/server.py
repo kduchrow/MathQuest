@@ -14,7 +14,7 @@ from . import (admin, auth, blitz, chat, db, duels, engine, formulas, growth, i1
                mistakes, oidc, ops, prefs, relay, topics, trophies, wolfram, xp)
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-SERVER_VERSION = "0.22.0"
+SERVER_VERSION = "0.23.0"
 
 
 class _RateLimiter:
@@ -229,7 +229,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/v1/health":
                 return self._send(200, {"ok": True, "version": SERVER_VERSION})
             if path == "/api/v1/auth/providers":
-                return self._send(200, {"oidc": oidc.providers()})
+                return self._send(200, {"oidc": oidc.providers(),
+                                        "local_login": {"enabled": oidc.local_login_allowed()}})
             if path == "/auth/oidc/login":
                 if not oidc.enabled():
                     raise ApiError("OIDC ist nicht konfiguriert", 404)
@@ -516,10 +517,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not _RL.allow(f"{key}:{_client_ip(self)}", limit, 60):
                     raise ApiError("Zu viele Anfragen – bitte kurz warten", 429)
             if path == "/api/v1/register":
+                if not oidc.local_login_allowed():
+                    raise ApiError("Registrierung ist deaktiviert – bitte über Single Sign-on anmelden", 403)
                 uid = auth.register(uname, _text(body.get("password"), 200, coerce=False),
                                     bootstrap=body.get("bootstrap"))
                 return self._send(201, {"user_id": uid, "token": auth.issue_token(uid)})
             if path == "/api/v1/login":
+                if not oidc.local_login_allowed(uname):
+                    raise ApiError("Lokaler Login ist deaktiviert – bitte Single Sign-on nutzen", 403)
                 return self._send(200, {"token": auth.login(uname, _text(body.get("password"), 200, coerce=False))})
             if path == "/api/v1/logout":
                 auth.revoke_token(_bearer_token(self))
@@ -529,6 +534,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"token": token}, extra_headers={"Cache-Control": "no-store"})
             if path == "/api/v1/account/password":
                 user = _user_from_request(self)
+                if not oidc.local_login_allowed(user["username"]):
+                    raise ApiError("Lokaler Login ist deaktiviert – Passwortänderung nicht möglich", 403)
                 auth.change_password(
                     user["id"], _text(body.get("current_password"), 200, coerce=False),
                     _text(body.get("new_password"), 200, coerce=False),

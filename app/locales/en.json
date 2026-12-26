@@ -51,6 +51,8 @@
   "login.password__simple": "Password",
   "login.register": "Register",
   "login.register__simple": "Sign up",
+  "login.sso_only": "Local login is disabled – please sign in with single sign-on.",
+  "login.sso_only__simple": "Password login is off. Please use single sign-on.",
   "login.submit": "Log in",
   "login.submit__simple": "Log in",
   "login.text": "One account on this server. Your points stay with you – you can add friends later.",

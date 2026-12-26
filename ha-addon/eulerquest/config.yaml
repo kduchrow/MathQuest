@@ -1,5 +1,5 @@
 name: EulerQuest
-version: "0.22.0"
+version: "0.23.0"
 slug: eulerquest
 description: Gamified, self-hosted math trainer — daily units, XP, streak, federated highscore and the seed-grown Geometrium
 url: https://github.com/kduchrow/EulerQuest
